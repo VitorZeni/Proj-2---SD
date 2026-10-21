@@ -1,0 +1,8 @@
+# RabbitMQ com painel de gerenciamento (http://localhost:15672 - guest/guest)
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq_ecommerce
+    ports:
+      - "5672:5672"    # porta AMQP
+      - "15672:15672"  # painel web de gerenciamento

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Loja SD</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛍️</text></svg>">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-linha">
+      <a class="marca" href="#catalogo" data-aba="catalogo">🛍️ <span>Loja SD</span></a>
+
+      <nav class="abas" aria-label="Seções">
+        <button class="aba ativa" data-aba="catalogo">Catálogo</button>
+        <button class="aba" data-aba="pedidos">Meus pedidos <span id="contador-pedidos" class="contador" hidden></span></button>
+        <button class="aba" data-aba="promocoes">Promoções</button>
+      </nav>
+
+      <div class="topo-acoes">
+        <span id="status-sse" class="status-sse" data-estado="desconectado" title="Conexão SSE com o API Gateway">
+          <span class="ponto"></span><span class="rotulo">Offline</span>
+        </span>
+        <button id="botao-usuario" class="chip-usuario" title="Trocar de cliente">
+          <span class="avatar" id="avatar-usuario">?</span><span id="nome-usuario">Entrar</span>
+        </button>
+        <button id="botao-carrinho" class="botao-carrinho" aria-label="Abrir carrinho">
+          🛒 <span id="contador-carrinho" class="contador" hidden>0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="conteudo">
+    <!-- Catálogo -->
+    <section id="aba-catalogo" class="secao">
+      <div class="cabecalho-secao">
+        <div>
+          <h1>Catálogo</h1>
+          <p class="suave">Produtos disponíveis no estoque, consultados em tempo real no MS Estoque.</p>
+        </div>
+        <div class="busca">
+          <input id="campo-busca" type="search" placeholder="Buscar produto..." aria-label="Buscar produto">
+          <button id="botao-recarregar" class="botao secundario" title="Recarregar catálogo">↻</button>
+        </div>
+      </div>
+      <div id="filtros-categoria" class="filtros" role="tablist" aria-label="Filtrar por categoria"></div>
+      <div id="grade-produtos" class="grade-produtos" aria-live="polite"></div>
+    </section>
+
+    <!-- Pedidos -->
+    <section id="aba-pedidos" class="secao" hidden>
+      <div class="cabecalho-secao">
+        <div>
+          <h1>Meus pedidos</h1>
+          <p class="suave">O status muda sozinho: cada evento chega pelo canal SSE do API Gateway.</p>
+        </div>
+      </div>
+      <div class="layout-pedidos">
+        <div id="lista-pedidos" class="lista-pedidos"></div>
+        <aside class="painel-feed">
+          <div class="painel-feed-cabecalho">
+            <h2>Notificações em tempo real</h2>
+            <button id="botao-limpar-feed" class="link">limpar</button>
+          </div>
+          <ol id="feed" class="feed"></ol>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Promoções -->
+    <section id="aba-promocoes" class="secao" hidden>
+      <div class="cabecalho-secao">
+        <div>
+          <h1>Promoções por e-mail</h1>
+          <p class="suave">Escolha as categorias de interesse e receba as ofertas do MS Promoções no seu e-mail.</p>
+        </div>
+      </div>
+      <div class="layout-promocoes">
+        <form id="form-interesse" class="cartao formulario" novalidate>
+          <label for="campo-email">E-mail</label>
+          <input id="campo-email" type="email" placeholder="voce@exemplo.com" autocomplete="email" required>
+          <fieldset>
+            <legend>Categorias de interesse</legend>
+            <div id="opcoes-categorias" class="opcoes-categorias"></div>
+          </fieldset>
+          <div class="acoes-formulario">
+            <button type="submit" class="botao primario" id="botao-inscrever">Quero receber ofertas</button>
+            <button type="button" class="botao perigo-suave" id="botao-cancelar-interesse">Cancelar interesse</button>
+          </div>
+          <p class="dica">Ao cancelar, apenas as categorias marcadas são removidas. Sem nenhuma marcada, todas são removidas.</p>
+        </form>
+        <div class="cartao">
+          <h2>Inscrições feitas neste navegador</h2>
+          <ul id="lista-inscricoes" class="lista-inscricoes"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Carrinho -->
+  <div id="sobreposicao" class="sobreposicao" hidden></div>
+  <aside id="carrinho" class="gaveta" aria-label="Carrinho" aria-hidden="true">
+    <div class="gaveta-cabecalho">
+      <h2>Seu carrinho</h2>
+      <button id="fechar-carrinho" class="fechar" aria-label="Fechar carrinho">✕</button>
+    </div>
+    <div id="itens-carrinho" class="itens-carrinho"></div>
+    <div class="gaveta-rodape">
+      <div class="linha-total"><span>Total</span><strong id="total-carrinho">R$ 0,00</strong></div>
+      <button id="botao-finalizar" class="botao primario largo" disabled>Finalizar pedido e pagar</button>
+      <p class="dica">O pagamento abre em uma nova aba (Mock de Pagamento).</p>
+    </div>
+  </aside>
+
+  <!-- Identificação do cliente -->
+  <dialog id="dialogo-usuario" class="dialogo">
+    <form method="dialog" id="form-usuario">
+      <h2>Quem está comprando?</h2>
+      <p class="suave">Seu nome identifica os seus pedidos e o canal de notificações (SSE).</p>
+      <input id="campo-nome" type="text" maxlength="60" placeholder="Seu nome" required autocomplete="name">
+      <label class="checkbox"><input type="checkbox" id="campo-novo-cliente"> Entrar como um novo cliente (novo ID)</label>
+      <div class="acoes-formulario">
+        <button type="submit" class="botao primario">Continuar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="/config.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
