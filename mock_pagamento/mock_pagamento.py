@@ -6,142 +6,32 @@ Professora: Ana Cristina Barreiras Kochem Vendramin
 
 Aluno: Vitor Chiuco Zeni
 
-Mock de Pagamento (sistema EXTERNO, não conhece o RabbitMQ)
-  - POST /api/cobrancas: o MS Pagamento cria uma cobrança informando a URL do
-    seu Webhook; o Mock devolve a URL de checkout.
-  - GET /checkout/<id>: página aberta em nova aba pelo frontend, com os botões
-    "Pagamento Aprovado" e "Pagamento Recusado".
-  - Ao clicar, o Mock faz um HTTP POST (Webhook) para a URL informada, assinado
-    com HMAC-SHA256 no cabeçalho X-Webhook-Assinatura.
+Mock de Pagamento: sistema externo que cria cobranças, exibe o checkout e avisa a loja por Webhook.
 """
-
-import hashlib
-import hmac
-import json
-import os
-import sys
-import threading
-import uuid
 
 import requests
 from flask import Flask, jsonify, render_template_string, request
+import hashlib
+import hmac
+import json
+import sys
+import os
+import threading
+import uuid
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Permite importar os utilitários da raiz do projeto
+raiz_projeto = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, raiz_projeto)
+os.chdir(raiz_projeto)
 
-from comum import config
-from comum.log import criar_log
-from comum.seguranca import agora_iso
+from config import HOST_HTTP, PORTA_MOCK, URL_MOCK, WEBHOOK_SEGREDO
+from crypto_utils import agora_iso
 
-log = criar_log('Mock Pagamento')
 app = Flask(__name__)
 
-URL_PUBLICA = os.environ.get('URL_PUBLICA_MOCK', f'http://127.0.0.1:{config.PORTA_MOCK_PAGAMENTO}')
-
-cobrancas = {}          # cobranca_id -> cobrança (estado em memória: é só um simulador)
+# --- Recursos compartilhados entre as threads ---
+cobrancas = {}      # cobranca_id -> cobrança
 lock = threading.Lock()
-
-@app.after_request
-def cors(resposta):
-    resposta.headers['Access-Control-Allow-Origin'] = '*'
-    resposta.headers['Access-Control-Allow-Headers'] = 'Content-Type'
-    return resposta
-
-# --- API REST usada pelo MS Pagamento ---
-
-@app.post('/api/cobrancas')
-def criar_cobranca():
-    dados = request.get_json(silent=True) or {}
-    valor, webhook_url, pedido_id = dados.get('valor'), dados.get('webhook_url'), dados.get('pedido_id')
-    if not pedido_id or isinstance(valor, bool) or not isinstance(valor, (int, float)) or valor <= 0:
-        return jsonify({'erro': 'Informe pedido_id e valor > 0'}), 400
-    if not isinstance(webhook_url, str) or not webhook_url.startswith(('http://', 'https://')):
-        return jsonify({'erro': 'Informe uma webhook_url http(s)'}), 400
-
-    cobranca_id = str(uuid.uuid4())
-    cobranca = {
-        'cobranca_id':  cobranca_id,
-        'pedido_id':    str(pedido_id),
-        'valor':        round(float(valor), 2),
-        'descricao':    str(dados.get('descricao') or f'Pedido {pedido_id}'),
-        'webhook_url':  webhook_url,
-        'status':       'PENDENTE',
-        'checkout_url': f'{URL_PUBLICA}/checkout/{cobranca_id}',
-        'criada_em':    agora_iso(),
-    }
-    with lock:
-        cobrancas[cobranca_id] = cobranca
-    log(f'Cobrança {cobranca_id[:8]} criada: R$ {cobranca["valor"]:.2f} -> webhook {webhook_url}')
-    return jsonify({'cobranca_id': cobranca_id, 'checkout_url': cobranca['checkout_url'],
-                    'status': 'PENDENTE'}), 201
-
-@app.get('/api/cobrancas/<cobranca_id>')
-def consultar_cobranca(cobranca_id):
-    with lock:
-        cobranca = cobrancas.get(cobranca_id)
-    if cobranca is None:
-        return jsonify({'erro': 'Cobrança não encontrada'}), 404
-    return jsonify({k: v for k, v in cobranca.items() if k != 'webhook_url'})
-
-# --- Decisão do usuário + Webhook ---
-
-def enviar_webhook(cobranca, status):
-    """POST assinado com HMAC para a URL do MS Pagamento. Devolve a resposta HTTP."""
-    corpo = json.dumps({
-        'cobranca_id': cobranca['cobranca_id'],
-        'pedido_id':   cobranca['pedido_id'],
-        'valor':       cobranca['valor'],
-        'status':      status,
-        'enviado_em':  agora_iso(),
-    }).encode()
-    assinatura = hmac.new(config.WEBHOOK_SEGREDO.encode(), corpo, hashlib.sha256).hexdigest()
-    return requests.post(cobranca['webhook_url'], data=corpo, timeout=5,
-                         headers={'Content-Type': 'application/json', 'X-Webhook-Assinatura': assinatura})
-
-@app.post('/checkout/<cobranca_id>/decisao')
-def decidir(cobranca_id):
-    status = (request.get_json(silent=True) or {}).get('status')
-    if status not in ('APROVADO', 'RECUSADO'):
-        return jsonify({'erro': 'status deve ser APROVADO ou RECUSADO'}), 400
-
-    with lock:
-        cobranca = cobrancas.get(cobranca_id)
-        if cobranca is None:
-            return jsonify({'erro': 'Cobrança não encontrada'}), 404
-        if cobranca['status'] != 'PENDENTE':
-            return jsonify({'erro': f'Esta cobrança já está {cobranca["status"]}.',
-                            'status': cobranca['status']}), 409
-        cobranca['status'] = 'PROCESSANDO'   # impede dois cliques simultâneos
-
-    log(f'Usuário escolheu {status} na cobrança {cobranca_id[:8]}. Enviando webhook...')
-    try:
-        resposta = enviar_webhook(cobranca, status)
-    except requests.RequestException as e:
-        with lock:
-            cobranca['status'] = 'PENDENTE'
-        log(f'Webhook falhou ({type(e).__name__}); cobrança volta a PENDENTE.')
-        return jsonify({'erro': 'Não foi possível contatar a loja. Tente novamente.'}), 502
-
-    if resposta.status_code == 200:
-        novo_status, codigo = status, 200
-        mensagem = 'Pagamento aprovado! Você já pode fechar esta aba.' if status == 'APROVADO' \
-            else 'Pagamento recusado. Você já pode fechar esta aba.'
-    elif resposta.status_code == 409:
-        novo_status, codigo = 'REJEITADO_PELA_LOJA', 409
-        mensagem = _erro_da_resposta(resposta) or 'A loja não aceitou este pagamento.'
-    else:
-        novo_status, codigo = 'PENDENTE', 502
-        mensagem = f'A loja respondeu HTTP {resposta.status_code}. Tente novamente.'
-
-    with lock:
-        cobranca['status'] = novo_status
-    log(f'Webhook respondido com HTTP {resposta.status_code}; cobrança {cobranca_id[:8]} -> {novo_status}')
-    return jsonify({'status': novo_status, 'mensagem': mensagem}), codigo
-
-def _erro_da_resposta(resposta):
-    try:
-        return resposta.json().get('erro')
-    except ValueError:
-        return None
 
 # --- Página de checkout ---
 
@@ -242,16 +132,118 @@ PAGINA_CHECKOUT = '''<!doctype html>
 </body>
 </html>'''
 
+# --- Rotas REST (consumidas pelo MS Pagamento) ---
+
+@app.post('/api/cobrancas')
+def criar_cobranca():
+    dados = request.get_json(silent=True) or {}
+    pedido_id = dados.get('pedido_id')
+    valor = dados.get('valor')
+    webhook_url = dados.get('webhook_url')
+
+    if not pedido_id or type(valor) not in (int, float) or valor <= 0:
+        return jsonify({'erro': 'Informe pedido_id e valor > 0'}), 400
+    if not isinstance(webhook_url, str) or not webhook_url.startswith(('http://', 'https://')):
+        return jsonify({'erro': 'Informe uma webhook_url http(s)'}), 400
+
+    cobranca_id = str(uuid.uuid4())
+    cobranca = {
+        'cobranca_id':  cobranca_id,
+        'pedido_id':    str(pedido_id),
+        'valor':        round(float(valor), 2),
+        'descricao':    str(dados.get('descricao') or f'Pedido {pedido_id}'),
+        'webhook_url':  webhook_url,
+        'status':       'PENDENTE',
+        'checkout_url': f'{URL_MOCK}/checkout/{cobranca_id}',
+        'criada_em':    agora_iso(),
+    }
+    with lock:
+        cobrancas[cobranca_id] = cobranca
+
+    print(f'[Mock] Cobrança {cobranca_id[:8]} criada: R$ {cobranca["valor"]:.2f}')
+    return jsonify({'cobranca_id': cobranca_id, 'checkout_url': cobranca['checkout_url'], 'status': 'PENDENTE'}), 201
+
+@app.get('/api/cobrancas/<cobranca_id>')
+def consultar_cobranca(cobranca_id):
+    with lock:
+        cobranca = cobrancas.get(cobranca_id)
+
+    if cobranca is None:
+        return jsonify({'erro': 'Cobrança não encontrada'}), 404
+    return jsonify({chave: valor for chave, valor in cobranca.items() if chave != 'webhook_url'})
+
+# --- Rotas do checkout ---
+
 @app.get('/checkout/<cobranca_id>')
-def checkout(cobranca_id):
+def abrir_checkout(cobranca_id):
     with lock:
         cobranca = dict(cobrancas[cobranca_id]) if cobranca_id in cobrancas else None
+
     valor = f'R$ {cobranca["valor"]:,.2f}'.translate(str.maketrans(',.', '.,')) if cobranca else ''
     pagina = render_template_string(PAGINA_CHECKOUT, cobranca=cobranca, valor_formatado=valor)
     return pagina, (200 if cobranca else 404)
 
+def enviar_webhook(cobranca, status):
+    """Faz o POST para a URL do MS Pagamento, assinado com HMAC-SHA256."""
+    corpo = json.dumps({
+        'cobranca_id': cobranca['cobranca_id'],
+        'pedido_id':   cobranca['pedido_id'],
+        'valor':       cobranca['valor'],
+        'status':      status,
+        'enviado_em':  agora_iso(),
+    }).encode()
+    assinatura = hmac.new(WEBHOOK_SEGREDO.encode(), corpo, hashlib.sha256).hexdigest()
+    return requests.post(cobranca['webhook_url'], data=corpo, timeout=5,
+                         headers={'Content-Type': 'application/json', 'X-Webhook-Assinatura': assinatura})
+
+@app.post('/checkout/<cobranca_id>/decisao')
+def decidir_pagamento(cobranca_id):
+    status = (request.get_json(silent=True) or {}).get('status')
+    if status not in ('APROVADO', 'RECUSADO'):
+        return jsonify({'erro': 'status deve ser APROVADO ou RECUSADO'}), 400
+
+    with lock:
+        cobranca = cobrancas.get(cobranca_id)
+        if cobranca is None:
+            return jsonify({'erro': 'Cobrança não encontrada'}), 404
+        if cobranca['status'] != 'PENDENTE':
+            return jsonify({'erro': f'Esta cobrança já está {cobranca["status"]}.',
+                            'status': cobranca['status']}), 409
+        cobranca['status'] = 'PROCESSANDO'      # Impede dois cliques simultâneos
+
+    print(f'[Mock] Usuário escolheu {status} na cobrança {cobranca_id[:8]}. Enviando webhook...')
+    try:
+        resposta = enviar_webhook(cobranca, status)
+    except requests.RequestException as e:
+        with lock:
+            cobranca['status'] = 'PENDENTE'
+        print(f'[Mock] Webhook falhou ({type(e).__name__}).')
+        return jsonify({'erro': 'Não foi possível contatar a loja. Tente novamente.'}), 502
+
+    if resposta.status_code == 200:
+        novo_status = status
+        codigo = 200
+        mensagem = f'Pagamento {status.lower()}! Você já pode fechar esta aba.'
+    elif resposta.status_code == 409:
+        novo_status = 'REJEITADO_PELA_LOJA'
+        codigo = 409
+        mensagem = resposta.json().get('erro', 'A loja não aceitou este pagamento.')
+    else:
+        novo_status = 'PENDENTE'
+        codigo = 502
+        mensagem = f'A loja respondeu HTTP {resposta.status_code}. Tente novamente.'
+
+    with lock:
+        cobranca['status'] = novo_status
+
+    print(f'[Mock] Webhook respondido com HTTP {resposta.status_code}: cobrança {cobranca_id[:8]} {novo_status}')
+    return jsonify({'status': novo_status, 'mensagem': mensagem}), codigo
+
 # --- Função principal ---
 
+def main():
+    print(f'[Mock] Mock de Pagamento em {URL_MOCK}')
+    app.run(host=HOST_HTTP, port=PORTA_MOCK, threaded=True)
+
 if __name__ == '__main__':
-    log(f'Mock de Pagamento em {URL_PUBLICA}')
-    app.run(host=config.HOST_HTTP, port=config.PORTA_MOCK_PAGAMENTO, threaded=True)
+    main()

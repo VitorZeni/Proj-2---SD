@@ -1,4 +1,4 @@
-# RabbitMQ com painel de gerenciamento (http://localhost:15672 - guest/guest)
+# docker-compose.yml
 services:
   rabbitmq:
     image: rabbitmq:3-management

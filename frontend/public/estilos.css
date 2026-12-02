@@ -1,5 +1,3 @@
-/* Loja SD — frontend do Trab2 (Sistemas Distribuídos) */
-
 :root {
   --fundo: #f4f6fb;
   --superficie: #ffffff;
@@ -60,7 +58,7 @@ h2 { font-size: 1.05rem; }
 .suave { color: var(--suave); margin: .3rem 0 0; }
 .dica { font-size: .8rem; color: var(--suave); margin: .6rem 0 0; }
 
-/* ---------- Topo ---------- */
+/* --- Topo --- */
 .topo {
   position: sticky; top: 0; z-index: 20;
   background: color-mix(in srgb, var(--superficie) 92%, transparent);
@@ -119,7 +117,7 @@ h2 { font-size: 1.05rem; }
 }
 .botao-carrinho .contador { position: absolute; top: -4px; right: -4px; }
 
-/* ---------- Conteúdo ---------- */
+/* --- Conteúdo --- */
 .conteudo { max-width: 1200px; margin: 0 auto; padding: 1.5rem 16px 4rem; }
 .cabecalho-secao {
   display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem;
@@ -140,7 +138,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb
 }
 .filtro.ativo { background: var(--texto); color: var(--superficie); border-color: var(--texto); }
 
-/* ---------- Botões ---------- */
+/* --- Botões --- */
 .botao {
   font: inherit; font-weight: 600; border-radius: 10px; padding: .6rem 1rem; cursor: pointer;
   border: 1px solid transparent; transition: background .15s, transform .05s, opacity .15s;
@@ -163,7 +161,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb
 }
 @keyframes gira { to { transform: rotate(360deg); } }
 
-/* ---------- Produtos ---------- */
+/* --- Produtos --- */
 .grade-produtos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; }
 .produto {
   background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
@@ -202,7 +200,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb
 .esqueleto { height: 300px; border-radius: var(--raio); background: linear-gradient(90deg, var(--superficie-2), var(--superficie), var(--superficie-2)); background-size: 200% 100%; animation: brilho 1.2s infinite; }
 @keyframes brilho { to { background-position: -200% 0; } }
 
-/* ---------- Pedidos ---------- */
+/* --- Pedidos --- */
 .layout-pedidos { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.2rem; align-items: start; }
 .lista-pedidos { display: grid; gap: 1rem; }
 .pedido {
@@ -282,7 +280,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb
 .feed .vazio-feed { background: none; border: 0; color: var(--suave); text-align: center; }
 @keyframes entra { from { opacity: 0; transform: translateY(-6px); } }
 
-/* ---------- Promoções ---------- */
+/* --- Promoções --- */
 .layout-promocoes { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
 .cartao { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: 1.2rem; box-shadow: var(--sombra); }
 .cartao h2 { margin-bottom: .8rem; }
@@ -309,7 +307,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb
 .lista-inscricoes .email { font-weight: 600; overflow-wrap: anywhere; }
 .lista-inscricoes .cats { color: var(--suave); font-size: .8rem; }
 
-/* ---------- Carrinho ---------- */
+/* --- Carrinho --- */
 .sobreposicao { position: fixed; inset: 0; background: rgba(10, 16, 30, .45); z-index: 30; }
 .gaveta {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); z-index: 31;
@@ -329,7 +327,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb
 .gaveta-rodape { padding: 1rem 1.2rem; border-top: 1px solid var(--borda); }
 .linha-total { display: flex; justify-content: space-between; font-size: 1.1rem; margin-bottom: .8rem; }
 
-/* ---------- Diálogo ---------- */
+/* --- Diálogo --- */
 .dialogo {
   border: 0; border-radius: var(--raio); padding: 1.5rem; width: min(400px, calc(100vw - 32px));
   background: var(--superficie); color: var(--texto); box-shadow: var(--sombra-forte);
@@ -338,7 +336,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb
 .dialogo form { display: grid; gap: .8rem; }
 .checkbox { display: flex; gap: .5rem; align-items: center; font-size: .85rem; color: var(--suave); }
 
-/* ---------- Toasts ---------- */
+/* --- Toasts --- */
 .toasts { position: fixed; bottom: 16px; right: 16px; z-index: 50; display: grid; gap: .5rem; width: min(360px, calc(100vw - 32px)); }
 .toast {
   background: var(--superficie); color: var(--texto); border-radius: 12px; padding: .8rem .9rem;
@@ -353,7 +351,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb
 .toast button.x { border: 0; background: none; color: var(--suave); cursor: pointer; font-size: 1rem; }
 .toast.saindo { opacity: 0; transform: translateX(20px); transition: all .25s; }
 
-/* ---------- Responsivo ---------- */
+/* --- Responsivo --- */
 @media (max-width: 900px) {
   .layout-pedidos, .layout-promocoes { grid-template-columns: 1fr; }
   .painel-feed { position: static; max-height: 360px; }

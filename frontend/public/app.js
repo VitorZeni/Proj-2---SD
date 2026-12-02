@@ -1,17 +1,18 @@
 /*
  * TRABALHO 2 - MICROSSERVIÇOS, MENSAGERIA, REST E SSE
- * Disciplina: Sistemas Distribuídos — Profa. Ana Cristina Barreiras Kochem Vendramin
+ * BSI
+ * Disciplina: Sistemas Distribuídos
+ * Professora: Ana Cristina Barreiras Kochem Vendramin
+ *
  * Aluno: Vitor Chiuco Zeni
  *
- * Frontend web (JavaScript). Fala SOMENTE com o API Gateway:
- *   - REST: catálogo, pedidos e interesse em promoções;
- *   - SSE:  /api/eventos/<cliente_id> recebe cada mudança de status dos pedidos.
+ * Frontend web: catálogo, carrinho, pedidos (REST + SSE) e inscrição em promoções.
  */
 'use strict';
 
 const API = (window.CONFIG && window.CONFIG.GATEWAY_URL) || 'http://127.0.0.1:5000';
 
-// ---------- Utilidades ----------
+// --- Utilidades ---
 const $ = (seletor, raiz = document) => raiz.querySelector(seletor);
 const $$ = (seletor, raiz = document) => [...raiz.querySelectorAll(seletor)];
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -36,11 +37,11 @@ const armazenamento = {
     try { const v = localStorage.getItem(chave); return v ? JSON.parse(v) : padrao; } catch { return padrao; }
   },
   gravar(chave, valor) {
-    try { localStorage.setItem(chave, JSON.stringify(valor)); } catch { /* modo privado */ }
+    try { localStorage.setItem(chave, JSON.stringify(valor)); } catch { /* Modo privado */ }
   },
 };
 
-// ---------- Estado ----------
+// --- Estado ---
 const estado = {
   usuario: armazenamento.ler('loja.usuario', null),          // { id, nome }
   produtos: [],
@@ -75,7 +76,7 @@ const STATUS = {
 const ETAPAS = ['Pedido criado', 'Estoque confirmado', 'Pagamento aprovado', 'Enviado'];
 const CANCELAVEIS = new Set(['AGUARDANDO_ESTOQUE', 'ESTOQUE_CONFIRMADO', 'AGUARDANDO_PAGAMENTO']);
 
-// ---------- API REST ----------
+// --- API REST ---
 async function api(caminho, opcoes = {}) {
   const config = { ...opcoes };
   if (config.body) config.headers = { 'Content-Type': 'application/json', ...(config.headers || {}) };
@@ -86,12 +87,12 @@ async function api(caminho, opcoes = {}) {
     throw new Error('Não foi possível falar com o API Gateway. Ele está rodando?');
   }
   let dados = null;
-  try { dados = await resposta.json(); } catch { /* corpo vazio */ }
+  try { dados = await resposta.json(); } catch { /* Corpo vazio */ }
   if (!resposta.ok) throw new Error((dados && dados.erro) || `Erro HTTP ${resposta.status}`);
   return dados;
 }
 
-// ---------- Toasts ----------
+// --- Toasts ---
 function toast(mensagem, tipo = 'info', acao = null, duracao = 5000) {
   const icones = { info: 'ℹ️', sucesso: '✅', erro: '⚠️', aviso: '🔔' };
   const el = document.createElement('div');
@@ -110,14 +111,14 @@ function toast(mensagem, tipo = 'info', acao = null, duracao = 5000) {
   setTimeout(remover, acao ? Math.max(duracao, 12000) : duracao);
 }
 
-// ---------- Navegação ----------
+// --- Navegação ---
 function mudarAba(nome) {
   $$('.aba').forEach(b => b.classList.toggle('ativa', b.dataset.aba === nome));
   $$('.secao').forEach(s => { s.hidden = s.id !== `aba-${nome}`; });
   if (location.hash !== `#${nome}`) history.replaceState(null, '', `#${nome}`);
 }
 
-// ---------- Usuário ----------
+// --- Usuário ---
 function renderUsuario() {
   const nome = estado.usuario ? estado.usuario.nome : 'Entrar';
   $('#nome-usuario').textContent = nome;
@@ -146,7 +147,7 @@ function definirUsuario(nome, novo) {
   }
 }
 
-// ---------- SSE ----------
+// --- SSE ---
 function definirStatusSSE(situacao) {
   const rotulos = { conectado: 'Tempo real', conectando: 'Conectando...', reconectando: 'Reconectando...', desconectado: 'Offline' };
   const el = $('#status-sse');
@@ -164,7 +165,7 @@ function conectarSSE() {
 
   fonte.addEventListener('conectado', () => {
     definirStatusSSE('conectado');
-    carregarPedidos();      // sincroniza o que possa ter mudado enquanto estava desconectado
+    carregarPedidos();      // Sincroniza o que mudou enquanto estava desconectado
   });
   fonte.addEventListener('pedido', evento => {
     try { receberNotificacao(JSON.parse(evento.data)); } catch (e) { console.error('SSE inválido', e); }
@@ -204,7 +205,7 @@ function receberNotificacao({ origem, mensagem, pedido }) {
   }
 }
 
-/** Guarda o pedido se for mais novo que o conhecido. Eventos SSE podem chegar fora de ordem em relação ao REST. */
+// O SSE pode chegar antes da resposta REST: guarda só se for mais novo que o conhecido
 function guardarPedido(pedido) {
   const atual = estado.pedidos.get(pedido.id);
   const tamanho = p => (p.historico || []).length;
@@ -227,7 +228,7 @@ function adicionarAoFeed(pedido, mensagem, origem) {
   while (feed.children.length > 50) feed.lastElementChild.remove();
 }
 
-// ---------- Aba de pagamento ----------
+// --- Aba de pagamento ---
 function escreverNaAba(aba, titulo, texto, cor = '#3557d6') {
   try {
     aba.document.open();
@@ -239,10 +240,10 @@ function escreverNaAba(aba, titulo, texto, cor = '#3557d6') {
       <body><div class="c">${cor === '#d64545' ? '<div style="font-size:40px">⛔</div>' : '<div class="s"></div>'}
       <h2>${esc(titulo)}</h2><p>${esc(texto)}</p></div></body></html>`);
     aba.document.close();
-  } catch { /* a aba já está em outro domínio */ }
+  } catch { /* A aba já está em outro domínio */ }
 }
 
-/** Leva a aba aberta no clique de "Finalizar" para a URL do Mock assim que ela chegar. */
+// Leva a aba aberta no clique de "Finalizar" para a URL do Mock
 function tratarAbaPagamento(pedido) {
   const aba = estado.abasPagamento.get(pedido.id);
   if (!aba) return;
@@ -258,12 +259,12 @@ function tratarAbaPagamento(pedido) {
     escreverNaAba(aba, STATUS[pedido.status].rotulo, pedido.motivo || 'Você já pode fechar esta aba.', '#d64545');
     estado.abasPagamento.delete(pedido.id);
   } else if (pedido.status === 'PAGAMENTO_APROVADO' || pedido.status === 'ENVIADO') {
-    aba.close();            // já foi pago por outro caminho
+    aba.close();            // Já foi pago por outro caminho
     estado.abasPagamento.delete(pedido.id);
   }
 }
 
-// ---------- Catálogo ----------
+// --- Catálogo ---
 async function carregarCategorias() {
   try {
     estado.categorias = await api('/api/categorias');
@@ -356,7 +357,7 @@ function cliqueNaGrade(evento) {
   adicionarAoCarrinho(produto, quantidade);
 }
 
-// ---------- Carrinho ----------
+// --- Carrinho ---
 function salvarCarrinho() { armazenamento.gravar('loja.carrinho', estado.carrinho); }
 
 function adicionarAoCarrinho(produto, quantidade) {
@@ -432,8 +433,7 @@ async function finalizarPedido() {
   const itens = Object.entries(estado.carrinho).map(([produto_id, i]) => ({ produto_id, quantidade: i.quantidade }));
   if (!itens.length) return;
 
-  // A aba precisa ser aberta AGORA, no clique; senão o navegador bloqueia o pop-up.
-  // Ela espera aqui até o SSE trazer a URL do Mock de Pagamento.
+  // Abre a aba já no clique, senão o navegador bloqueia. Ela espera a URL chegar pelo SSE
   const aba = window.open('', '_blank');
   if (aba) escreverNaAba(aba, 'Preparando seu pagamento', 'Criando o pedido e verificando o estoque...');
 
@@ -455,7 +455,7 @@ async function finalizarPedido() {
     mudarAba('pedidos');
     renderPedidos();
     toast(`Pedido #${curto(pedido.id)} criado! Acompanhe o status em tempo real.`, 'sucesso');
-    tratarAbaPagamento(estado.pedidos.get(pedido.id));   // o SSE pode ter chegado antes da resposta REST
+    tratarAbaPagamento(estado.pedidos.get(pedido.id));   // O SSE pode ter chegado antes
     if (!aba) toast('Seu navegador bloqueou a nova aba. Use o botão "Pagar agora" no pedido.', 'aviso');
   } catch (e) {
     if (aba) aba.close();
@@ -466,7 +466,7 @@ async function finalizarPedido() {
   }
 }
 
-// ---------- Pedidos ----------
+// --- Pedidos ---
 async function carregarPedidos() {
   if (!estado.usuario) return;
   try {
@@ -485,7 +485,7 @@ function renderEtapas(pedido) {
   const info = STATUS[pedido.status] || { etapa: 1 };
   let etapaFalha = info.falha ? info.etapa : null;
   if (pedido.status === 'CANCELADO') {
-    // Cancelado: marca como falha a etapa em que o pedido estava
+    // Marca como falha a etapa em que o pedido estava
     const anterior = [...(pedido.historico || [])].reverse().find(h => h.status !== 'CANCELADO');
     etapaFalha = anterior ? (STATUS[anterior.status] || {}).etapa || 1 : 1;
   }
@@ -587,7 +587,7 @@ async function cancelarPedido(pedidoId, botao) {
   }
 }
 
-// ---------- Promoções ----------
+// --- Promoções ---
 function renderOpcoesCategorias() {
   $('#opcoes-categorias').innerHTML = estado.categorias.map(c =>
     `<label class="opcao-categoria"><input type="checkbox" value="${esc(c.id)}">
@@ -652,7 +652,7 @@ async function cancelarInteresse(email, categorias) {
   }
 }
 
-// ---------- Eventos da interface ----------
+// --- Eventos da interface ---
 function ligarEventos() {
   document.addEventListener('click', e => {
     const aba = e.target.closest('[data-aba]');
@@ -711,7 +711,7 @@ function ligarEventos() {
   window.addEventListener('focus', () => carregarProdutos(false));
 }
 
-// ---------- Início ----------
+// --- Início ---
 async function iniciar() {
   ligarEventos();
   renderUsuario();
